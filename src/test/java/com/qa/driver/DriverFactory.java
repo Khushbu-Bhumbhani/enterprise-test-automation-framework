@@ -8,6 +8,7 @@ public class DriverFactory {
     public static WebDriver createDriver()
     {
         WebDriver driver=new ChromeDriver();
+        driver.manage().window().maximize();
         return driver;
     }
 }
