@@ -4,38 +4,52 @@ import com.qa.base.BaseTest;
 import com.qa.pages.LoginPage;
 import com.qa.utils.TestDataReader;
 import org.testng.Assert;
+import org.testng.ITest;
+import org.slf4j.Logger;
+import com.qa.utils.LoggerUtil;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 import org.testng.annotations.DataProvider;
 
-public class LoginTests extends BaseTest {
+public class LoginTests extends BaseTest implements ITest {
     private LoginPage loginPage;
+    private String testName;
+
+    private static final Logger logger= LoggerUtil.getLogger(LoginTests.class);
 
     @BeforeMethod
-    public void initializePage()
-    {
-        loginPage=new LoginPage(driver);
+    public void initializePage() {
+        loginPage = new LoginPage(driver);
     }
 
-    @DataProvider(name = "invalidLoginData")
-    public Object[][] invalidLoginData()
-    {
-        String username_data_1=TestDataReader.getProperty("invalid.username");
-        String password_data_1=TestDataReader.getProperty("common.password");
-        String username_data_2=TestDataReader.getProperty("standard.username");
-        String password_data_2=TestDataReader.getProperty("invalid.password");
+    @Override
+    public String getTestName() {
+        return testName;
+    }
+
+    @DataProvider(name = "loginScenarios")
+    public Object[][] loginScenarios() {
+        String invalidUsername = TestDataReader.getProperty("invalid.username");
+        String commonPassword = TestDataReader.getProperty("common.password");
+        String standardUsername = TestDataReader.getProperty("standard.username");
+        String invalidPassword = TestDataReader.getProperty("invalid.password");
+        String lockoutUsername = TestDataReader.getProperty("lockedout.username");
 
         return new Object[][]{
-                {username_data_1,password_data_1},
-                {username_data_2,password_data_2}
+                {"Invalid username", invalidUsername, commonPassword,"Epic sadface: Username and password do not match any user in this service"},
+                {"Invalid password", standardUsername, invalidPassword,"Epic sadface: Username and password do not match any user in this service"},
+                {"Empty username","",commonPassword,"Epic sadface: Username is required"},
+                {"Empty password",standardUsername,"","Epic sadface: Password is required"},
+                {"Empty username and password","","","Epic sadface: Username is required"},
+                {"Locked-out user", lockoutUsername,commonPassword,"Epic sadface: Sorry, this user has been locked out."}
+
         };
     }
 
     @Test
-    public void testLogin()
-    {
-        String username= TestDataReader.getProperty("standard.username");
-        String password= TestDataReader.getProperty("common.password");
+    public void testLogin() {
+        String username = TestDataReader.getProperty("standard.username");
+        String password = TestDataReader.getProperty("common.password");
 
         loginPage.enterUsername(username);
         loginPage.enterPassword(password);
@@ -53,15 +67,18 @@ public class LoginTests extends BaseTest {
 
     }
 
-    @Test(dataProvider = "invalidLoginData")
-    public void testInvalidLoginData(String username,String password)
-    {
+    @Test(dataProvider = "loginScenarios")
+    public void testLoginScenarios(String scenario, String username, String password,String expectedErrorMessage) {
+        testName=scenario;
+        logger.info("Running scenario: {}",scenario);
+
+
         loginPage.enterUsername(username);
         loginPage.enterPassword(password);
         loginPage.clickLogin();
 
         Assert.assertEquals(loginPage.getErrorMessage(),
-                "Epic sadface: Username and password do not match any user in this service",
-                "Login Failed: Invalid user name or password");
+                expectedErrorMessage,
+                "unexpected error message from scenario:"+scenario);
     }
 }
