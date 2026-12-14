@@ -1,5 +1,6 @@
 package com.qa.api.client;
 
+import com.qa.api.config.APIConfig;
 import com.qa.api.config.RequestSpecFactory;
 import com.qa.api.endpoints.BookingEndpoints;
 import com.qa.api.models.BookingData;
@@ -47,7 +48,7 @@ public class BookingClient {
     {
         return given()
                 .spec(RequestSpecFactory.getRequestSpec())
-                .cookie("token",authClient.getToken())
+                .cookie("token",getAuthToken())
                 .pathParam("id",bookingId)
                 .body(bookingData)
                 .when()
@@ -60,7 +61,7 @@ public class BookingClient {
     {
         return given()
                 .spec(RequestSpecFactory.getRequestSpec())
-                .cookie("token",authClient.getToken())
+                .cookie("token", getAuthToken())
                 .pathParam("id",bookingId)
                 .body(updates)
                 .when()
@@ -72,9 +73,36 @@ public class BookingClient {
     {
         return given()
                 .spec(RequestSpecFactory.getRequestSpec())
-                .cookie("token",authClient.getToken())
+                .cookie("token",getAuthToken())
                 .pathParam("id",bookingId)
                 .when()
                 .delete(BookingEndpoints.GET_BOOKING_BY_ID);
+    }
+
+    // UPDATE WITHOUT AUTHENTICATION
+    public Response updateBookingWithoutAuth(int bookingId,BookingData bookingData)
+    {
+        return given()
+                .spec(RequestSpecFactory.getRequestSpec())
+                .body(bookingData)
+                .pathParam("id",bookingId)
+                .when()
+                .put(BookingEndpoints.GET_BOOKING_BY_ID);
+    }
+
+    private String getAuthToken()
+    {
+        Response response=authClient.
+                authenticate(APIConfig.getProperty("api.username"),APIConfig.getProperty("api.password"));
+        response
+                .then()
+                .statusCode(200);
+
+        String token = response.jsonPath().getString("token");
+        if(token == null || token.isBlank())
+        {
+            throw new RuntimeException("Authentication Failed: token missing");
+        }
+        return token;
     }
 }
