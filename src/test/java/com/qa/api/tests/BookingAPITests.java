@@ -11,6 +11,7 @@ import com.qa.api.models.BookingDates;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,11 +20,92 @@ import java.util.logging.Logger;
 
 import io.restassured.response.Response;
 import io.restassured.http.ContentType;
+import org.testng.annotations.DataProvider;
+import org.testng.annotations.AfterMethod;
 
 public class BookingAPITests {
     private final BookingClient bookingClient = new BookingClient();
     private static final int NON_EXISTENT_BOOKING_ID = 999999999;
+    private final List<Integer> createdBookingIds = new ArrayList<>();
+    private final AuthClient authClient = new AuthClient();
+    public void registerBookingIdforCleanup(int bookingId)
+    {
+        createdBookingIds.add(bookingId);
+    }
 
+    @DataProvider(name="bookingData")
+    public Object[][] bookingData()
+    {
+        return new Object[][]{
+                {
+                    new BookingData(
+                            "John", "Smith", 250, true,
+                        new BookingDates("2026-12-20", "2026-12-25"),
+                        "Breakfast"
+                    )
+                },
+                {
+                    new BookingData(
+                            "David", "Brown", 350, false,
+                            new BookingDates("2026-12-21", "2026-12-26"),
+                            "Lunch"
+                    )
+                },
+                {
+                    new BookingData(
+                            "Martin", "Scott", 450, true,
+                            new BookingDates("2026-12-22", "2026-12-27"),
+                            "Dinner"
+                    )
+                }
+
+        };
+    }
+
+    @DataProvider(name="invalidCredentials")
+    public Object[][] invalidCredentials(){
+        return new Object[][]{
+                {"wronguser","password123"},
+                {"admin","wrongpassword"},
+                {"wronguser","wrongpassword"}
+        };
+    }
+
+    // CREATE MULTIPLE BOOKING USING DATA PROVIDER
+    @Test(dataProvider ="bookingData")
+    public void createBookingWithMultipleDatasets(BookingData bookingData)
+    {
+        Response createResponse = bookingClient.createBooking(bookingData);
+
+        createResponse
+                .then()
+                .statusCode(200)
+                .body("bookingid",notNullValue())
+                .body("bookingid",greaterThan(0))
+                .body("booking.firstname",equalTo(bookingData.getFirstname()))
+                .body("booking.lastname",equalTo(bookingData.getLastname()))
+                .body("booking.totalprice",equalTo(bookingData.getTotalprice()))
+                .body("booking.depositpaid",equalTo(bookingData.isDepositpaid()))
+                .body("booking.bookingdates.checkin",equalTo(bookingData.getBookingdates().getCheckin()))
+                .body("booking.bookingdates.checkout",equalTo(bookingData.getBookingdates().getCheckout()))
+                .body("booking.additionalneeds",equalTo(bookingData.getAdditionalneeds()))
+                ;
+        int bookingId = createResponse.jsonPath().getInt("bookingid");
+        registerBookingIdforCleanup(bookingId);
+    }
+
+    @AfterMethod
+    public void cleanUpTestData()
+    {
+        for(Integer id:createdBookingIds)
+        {
+            Response deleteResponse = bookingClient.deleteBooking(id);
+            deleteResponse
+                    .then()
+                    .statusCode(201);
+        }
+        createdBookingIds.clear();
+    }
     @Test
     public void getAllBookings() {
         Response response = bookingClient.getAllBookings();
@@ -63,7 +145,7 @@ public class BookingAPITests {
         ;
     }
 
-    @Test
+    @Test(groups = {"smoke"})
     public void verifyAuthentication() {
         AuthClient authClient = new AuthClient();
         Response response = authClient.authenticate(APIConfig.getProperty("api.username"), APIConfig.getProperty("api.password"));
@@ -78,10 +160,13 @@ public class BookingAPITests {
 
     }
 
-    @Test
-    public void verifyInvalidAuthentication() {
-        AuthClient authClient = new AuthClient();
-        Response response = authClient.authenticate("wrongusername", "wrongpassword");
+    @Test(
+            dataProvider = "invalidCredentials",
+            groups = {"negative","regression"}
+    )
+    public void verifyInvalidAuthentication(String username,String password) {
+
+        Response response = authClient.authenticate(username, password);
         response
                 .then()
                 .statusCode(200)
